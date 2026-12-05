@@ -15,7 +15,7 @@ Chip {
     icon: "󰊴"
     iconColor: pct >= 0 && pct < 20 && !charging ? Theme.red : Theme.accent
     label: pct >= 0 ? (charging ? "󱐋" : "") + pct + "%" : ""
-    widest: "󱐋100%"
+    widest: charging ? "󱐋100%" : "100%"
     tip: pads.map(d => (d.model || "Controller") + ": " + Math.round(d.percentage * 100) + "%" + (d.state === UPowerDeviceState.Charging ? ", charging" : d.state === UPowerDeviceState.FullyCharged ? ", full" : "")).join("\n") + (Pad.wireless.length ? "\nClick to turn off" : "")
     onClicked: Pad.offAll()
 }

@@ -16,7 +16,16 @@ done
 echo 0 > "$L/input3::capslock/brightness"
 chmod 444 "$L/input8:rgb:indicator/multi_intensity"
 [[ $(TORUS_LEDS=$L "$P" light '#b4befe') == 1 ]] || fail "light writes only the indicators it may write"
-[[ $(cat "$L/input9:rgb:indicator/multi_intensity") == "180 190 254" ]] || fail "light writes the color in multi_index order"
+[[ $(cat "$L/input9:rgb:indicator/multi_intensity") == "185 70 255" ]] || fail "lavender matches the window border on the LED in multi_index order [$(cat "$L/input9:rgb:indicator/multi_intensity")]"
+echo "blue green red" > "$L/input9:rgb:indicator/multi_index"
+TORUS_LEDS=$L "$P" light '#fab387' > /dev/null
+[[ $(cat "$L/input9:rgb:indicator/multi_intensity") == "1 40 255" ]] || fail "peach is orange on the LED, channels in the driver's order [$(cat "$L/input9:rgb:indicator/multi_intensity")]"
+for c in 7287fd babbf1 B7BDF8; do
+  TORUS_LEDS=$L "$P" light "#$c" > /dev/null
+  [[ $(cat "$L/input9:rgb:indicator/multi_intensity") == "255 70 185" ]] || fail "every flavor's lavender is the same on the LED [$c]"
+done
+TORUS_LEDS=$L "$P" light '#ffffff' > /dev/null
+[[ $(cat "$L/input9:rgb:indicator/multi_intensity") == "255 255 255" ]] || fail "white stays white"
 [[ $(cat "$L/input9:rgb:indicator/brightness") == 255 ]] || fail "light turns the bar on"
 [[ $(cat "$L/input3::capslock/brightness") == 0 ]] || fail "light leaves other LEDs alone"
 TORUS_LEDS=$L "$P" light 'red' > /dev/null 2>&1 && fail "light refuses a non hex color"
