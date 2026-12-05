@@ -167,6 +167,7 @@ Rectangle {
                     Store.sound("shot")
                     cutter.saved(j.path)
                     if (j.replaced) {
+                        Store.lastTrash = [j.path]
                         const msg = cutter.status
                         cutter.path = ""
                         Qt.callLater(() => {

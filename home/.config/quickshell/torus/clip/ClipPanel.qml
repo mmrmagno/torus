@@ -61,7 +61,7 @@ PanelWindow {
             want++
             have += r.picReady
         }
-        return have + "/" + want + "|" + (big.visible && big.status === Image.Ready ? "big" : "")
+        return have + "/" + want + "|" + (big.visible && big.status === Image.Ready ? "big" : (moving.visible && moving.status === Image.Ready ? "big gif " + moving.frameCount : ""))
     }
 
     function cycleKind(d) {
@@ -600,16 +600,34 @@ PanelWindow {
                         }
                     }
 
-                    Image {
-                        id: big
+                    Item {
                         visible: preview.e !== null && preview.e.kind === "image"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        source: preview.e && preview.e.kind === "image" ? (preview.e.pinned ? preview.e.image : (Clip.thumbReady, Clip.thumbFor(preview.e.line))) : ""
-                        sourceSize.width: 640
-                        fillMode: Image.PreserveAspectFit
-                        asynchronous: true
-                        cache: false
+                        readonly property string src: preview.e && preview.e.kind === "image" ? (preview.e.pinned ? preview.e.image : (Clip.thumbReady, Clip.thumbFor(preview.e.line))) : ""
+                        readonly property bool gif: !!preview.e && Clip.isGif(preview.e)
+
+                        Image {
+                            id: big
+                            anchors.fill: parent
+                            visible: !parent.gif
+                            source: parent.gif ? "" : parent.src
+                            sourceSize.width: 640
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            cache: false
+                        }
+
+                        AnimatedImage {
+                            id: moving
+                            anchors.fill: parent
+                            visible: parent.gif
+                            source: parent.gif ? parent.src : ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            cache: false
+                            playing: visible && Theme.motion > 0
+                        }
                     }
 
                     ColumnLayout {

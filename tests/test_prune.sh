@@ -16,7 +16,7 @@ old() { touch -d '2 days ago' "$@"; }
 shot=$F/Pictures/Screenshots/a.png; echo x > "$shot"
 clip=$F/Videos/Clips/hades/c.mp4; echo x > "$clip"
 live_png=$C/thumbs/$(printf '%s:%s' "$shot" "$(find "$shot" -printf '%T@')" | md5sum | cut -d' ' -f1).png
-live_jpg=$C/thumbs/$(printf '%s' "$clip" | md5sum | cut -d' ' -f1).jpg
+live_jpg=$C/thumbs/$(printf '%s:%s' "$clip" "$(find "$clip" -printf '%T@')" | md5sum | cut -d' ' -f1).jpg
 live_strip=$C/clip-strip/$(python3 -c 'import hashlib,os,sys; p=sys.argv[1]; print(hashlib.md5((os.path.abspath(p)+str(os.path.getmtime(p))).encode()).hexdigest()[:16])' "$clip")
 live_clip=$C/clip/$(printf '1\tkept entry' | md5sum | cut -d' ' -f1).img
 mkdir -p "$live_strip" "$C/clip-strip/deadbeefdeadbeef"

@@ -5,6 +5,7 @@ import Quickshell.Io
 import qs
 import qs.components
 import qs.services
+import "favs.mjs" as F
 
 Item {
     id: lib
@@ -17,6 +18,8 @@ Item {
     property string armed: ""
     property int budget: 0
     property var favs: ({})
+    property var favAt: ({})
+    property real listedAt: 0
     readonly property real total: clips.reduce((a, c) => a + c.size, 0)
     readonly property var games: {
         const seen = {}
@@ -163,8 +166,10 @@ Item {
     }
 
     function reload() {
-        if (!lister.running)
+        if (!lister.running) {
+            listedAt = Date.now()
             lister.running = true
+        }
         if (!budgetProc.running)
             budgetProc.running = true
     }
@@ -187,6 +192,7 @@ Item {
         const f = Object.assign({}, favs)
         f[c.path] = on
         favs = f
+        favAt[c.path] = Date.now()
         if (on && marks[c.path]) {
             const m = Object.assign({}, marks)
             delete m[c.path]
@@ -315,11 +321,11 @@ Item {
         onExited: code => lib.failed = code !== 0
         stdout: StdioCollector {
             onStreamFinished: {
-                lib.favs = ({})
                 const list = text.split("\n").filter(l => l).map(l => {
                     const f = l.split("\t")
                     return { path: f[0], at: Number(f[1]) || 0, thumb: f[2] || "", size: Number(f[3]) || 0, auto: f[4] || "", game: f[5] || "", name: f[6] || "", fav: f[7] === "1" }
                 })
+                lib.favs = F.keep(lib.favs, lib.favAt, list, lib.listedAt)
                 if (lib.placing) {
                     lib.clips = list
                     lib.place()

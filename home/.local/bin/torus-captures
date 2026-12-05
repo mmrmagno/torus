@@ -24,7 +24,7 @@ fi
       thumb=$small
     fi
   else
-    thumb=$thumbs/$(printf '%s' "$path" | md5sum | cut -d' ' -f1).jpg
+    thumb=$thumbs/$(printf '%s:%s' "$path" "$mtime" | md5sum | cut -d' ' -f1).jpg
     if [[ ! -s $thumb ]] && command -v ffmpeg > /dev/null; then
       ffmpeg -v error -y -ss 1 -i "$path" -frames:v 1 -vf scale=320:-2 "$thumb" < /dev/null 2> /dev/null ||
         ffmpeg -v error -y -i "$path" -frames:v 1 -vf scale=320:-2 "$thumb" < /dev/null 2> /dev/null || thumb=""

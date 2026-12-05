@@ -171,5 +171,23 @@ ColumnLayout {
         Text { text: "Shown for"; color: Theme.text; font.family: Theme.fontUi; font.pixelSize: Theme.fsMd }
         ValueSlider { from: 0.8; to: 6; step: 0.2; decimals: 1; value: Feel.islandSeconds; suffix: " s"; onMoved: v => Feel.set("islandSeconds", v) }
     }
+    SectionTitle { text: "Controller"; Layout.topMargin: Theme.sp3 }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Theme.sp6
+        Toggle { checked: Feel.padLight; onToggled: value => Feel.set("padLight", value) }
+        Text { text: "Light bar in the accent color"; color: Theme.text; font.family: Theme.fontUi; font.pixelSize: Theme.fsMd }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Theme.sp6
+        Text { text: "Turns off unused after"; color: Theme.text; font.family: Theme.fontUi; font.pixelSize: Theme.fsMd }
+        Segmented {
+            options: ["900", "1800", "0"]
+            labels: ["15 min", "30 min", "Never"]
+            current: String(Feel.padOff)
+            onPicked: value => Feel.set("padOff", Number(value))
+        }
+    }
     PanelButton { icon: "󰑓"; label: "Reset feel to defaults"; implicitHeight: 30; onClicked: Feel.reset() }
 }

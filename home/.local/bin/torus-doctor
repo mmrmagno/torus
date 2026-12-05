@@ -227,6 +227,15 @@ check_journal() {
   fi
 }
 
+check_pad() {
+  local d
+  for d in "${TORUS_LEDS:-/sys/class/leds}"/*:rgb:indicator; do
+    [[ -e $d/multi_intensity ]] || continue
+    if [[ -w $d/multi_intensity ]]; then ok pad "controller light bar follows the accent"; else note pad "controller light bar is not writable; fix: sudo ./install.sh --system, then reconnect the controller"; fi
+    return
+  done
+}
+
 check_psr() {
   local ps=${TORUS_POWER_SUPPLY:-/sys/class/power_supply} cmd drm=${TORUS_DRM:-/sys/class/drm} drv="" d n mask param fix
   ls -d "$ps"/BAT* > /dev/null 2>&1 || return
@@ -316,6 +325,7 @@ run_checks() {
   check_journal
   check_crashes
   check_psr
+  check_pad
   check_gpu
   check_nightly
 }

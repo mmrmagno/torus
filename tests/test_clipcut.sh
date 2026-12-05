@@ -6,7 +6,7 @@ command -v ffmpeg > /dev/null || { echo "clipcut: skipped (no ffmpeg)"; exit 0; 
 F=$(mktemp -d)
 trap 'rm -rf "$F"' EXIT
 mkdir -p "$F/bin" "$F/trash" "$F/Clips/game"
-printf '#!/bin/sh\n[ "$1" = put ] && mv "$2" "%s/trash/"\n' "$F" > "$F/bin/torus-trash"
+printf '#!/bin/sh\necho "$*" >> "%s/calls"\n[ "$1 $2" = "put --replaced" ] && mv "$3" "%s/trash/"\n' "$F" "$F" > "$F/bin/torus-trash"
 chmod +x "$F/bin/torus-trash"
 export PATH=$F/bin:$PATH XDG_CACHE_HOME=$F/cache XDG_STATE_HOME=$F/state
 S=$REPO/home/.local/bin/torus-clipcut
@@ -48,4 +48,5 @@ PATH=$F/slow:$PATH "$S" cut "$C" 0 2 > /dev/null 2>&1 && fail "a failed ffmpeg i
 o=$(basename "$(cat "$F/ffout")")
 [[ $o == .* && $o != *.mp4 ]] || fail "the cut is written to a hidden name the clip lists never show: $o"
 assert_eq "$before" "$(ls -A "$(dirname "$C")" | paste -sd' ')" "a failed cut leaves nothing behind"
+grep -A1 "if (j.replaced) {" "$REPO/home/.config/quickshell/torus/games/ClipCutter.qml" | grep -q "Store.lastTrash = \[j.path\]" || fail "the next Undo is the replaced clip, not an older delete"
 echo "clipcut: ok"

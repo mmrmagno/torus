@@ -199,7 +199,7 @@ Singleton {
 
     function pinEntries() {
         return pins.map(p => {
-            const e = { key: "p:" + p.file, id: "", line: "", text: p.text, image: p.image ? "file://" + pinDir + "/" + p.file : "", pinned: true, file: p.file, hash: p.hash || "" }
+            const e = { key: "p:" + p.file, id: "", line: "", text: p.text, image: p.image ? "file://" + pinDir + "/" + p.file : "", pinned: true, file: p.file, hash: p.hash || "", gif: p.gif === true }
             return Object.assign(e, classify(e))
         })
     }
@@ -278,7 +278,7 @@ Singleton {
         return {
             key: e.key, text: e.text, kind: e.kind || "text", image: e.image || "", pinned: e.pinned === true,
             swatch: e.color ? String(e.color) : "", host: e.host || "", rest: e.rest || "", group: e.group || "",
-            marks: (e.marks || []).join(","), line: e.line || "", file: e.file || ""
+            marks: (e.marks || []).join(","), line: e.line || "", file: e.file || "", gif: isGif(e)
         }
     }
 
@@ -390,7 +390,7 @@ Singleton {
         if (pinner.running)
             return
         const file = Qt.md5(entry.line) + ".pin"
-        pinner.pending = { file: file, text: entry.text, image: entry.image !== "" }
+        pinner.pending = { file: file, text: entry.text, image: entry.image !== "", gif: isGif(entry) }
         pinner.command = ["sh", "-c", "umask 077; mkdir -p \"$2\" && chmod 700 \"$2\" && printf '%s\\n' \"$1\" | cliphist decode > \"$2/$3\" && md5sum < \"$2/$3\" | cut -d' ' -f1", "sh", entry.line, pinDir, file]
         pinner.running = true
     }
@@ -556,8 +556,12 @@ Singleton {
             toShrink.push({ key: key, coder: coder })
     }
 
+    function isGif(e) {
+        return e.gif === true || / gif \d+x\d+ \]\]$/.test(e.line || "")
+    }
+
     function coderOf(line) {
-        const m = line.match(/ (png|jpg|jpeg|webp|bmp|gif) (\d+)x(\d+) \]\]$/)
+        const m = line.match(/ (png|jpg|jpeg|webp|bmp) (\d+)x(\d+) \]\]$/)
         return m && (Number(m[2]) > 640 || Number(m[3]) > 1280) ? (m[1] === "jpg" ? "jpeg" : m[1]) : ""
     }
 

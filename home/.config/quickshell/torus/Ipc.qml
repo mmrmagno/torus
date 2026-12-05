@@ -54,6 +54,10 @@ IpcHandler {
         return out.join(";")
     }
 
+    function islandFit(): string {
+        return JSON.stringify(Island.fits)
+    }
+
     function lock(): string {
         Store.locked = true
         return "locked"
@@ -939,6 +943,20 @@ IpcHandler {
 
     function deviceBatteryLast(): string {
         return DeviceBattery.last
+    }
+
+    function deviceChargeFeed(key: string, model: string, state: int, pct: int): string {
+        DeviceBattery.charge(key, model, "controller", state, pct)
+        return DeviceBattery.last
+    }
+
+    function padFeed(line: string): string {
+        Pad.handle(line)
+        return padState()
+    }
+
+    function padState(): string {
+        return JSON.stringify({ pads: Object.keys(Pad.pads).map(m => m + "=" + Pad.pads[m].link).sort(), last: Pad.last })
     }
 
     function browserDownloads(): string {

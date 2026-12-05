@@ -24,6 +24,12 @@ hades-2026-11-10-100000.mp4||hades|Hades|0" "$(awk -F'\t' '{ n = split($1, p, "/
 assert_eq 3 "$("$P" thumbs)" "thumbs makes the missing ones"
 assert_eq 0 "$("$P" thumbs)" "and only once"
 [[ -n $("$P" library | head -1 | cut -f3) ]] || fail "thumb listed once it exists"
+touch -d '+1 hour' "$A"
+assert_eq "" "$("$P" library | awk -F'\t' -v a="$A" '$1 == a { print $3 }')" "a thumbnail older than its clip is not shown"
+before=$(ls "$F/cache/torus/clip-thumbs" | wc -l)
+assert_eq 1 "$("$P" thumbs)" "and made again"
+assert_eq "$before" "$(ls "$F/cache/torus/clip-thumbs" | wc -l)" "in place of the old one"
+touch -d '2026-11-12 10:00' "$A"
 
 assert_eq on "$("$P" fav "$H" on)" "star"
 assert_eq "1" "$("$P" library | awk -F'\t' -v h="$H" '$1 == h { print $8 }')" "star survives a restart (stored, not in memory)"
@@ -44,4 +50,16 @@ assert_fails "$P" rename "$F/state/torus/clip-favorites.json" "x"
 cp "$N" "$F/Videos/Clips/hades/taken.mp4"
 assert_fails "$P" rename "$N" "taken"
 [[ -f $N ]] || fail "a refused rename left the clip alone"
+
+printf '#!/bin/sh\nprintf "11\\t原神\\t0\\t0\\t\\n12\\t東方\\t0\\t0\\t\\n"\n' > "$F/bin/torus-games"
+echo '{"name": "原神"}' > "$F/state/torus/play-session.json"
+printf '#!/bin/sh\n' > "$F/bin/qs"; chmod +x "$F/bin/qs"
+head -c 100 /dev/urandom > "$F/Videos/one.mp4"; head -c 100 /dev/urandom > "$F/Videos/two.mp4"
+one=$("$P" saved "$F/Videos/one.mp4")
+echo '{"name": "東方"}' > "$F/state/torus/play-session.json"
+two=$("$P" saved "$F/Videos/two.mp4")
+[[ $(dirname "$one") != "$(dirname "$two")" ]] || fail "two games without Latin letters share a folder: $one"
+assert_eq "原神 東方" "$("$P" library | awk -F'\t' -v a="$one" -v b="$two" '$1 == a || $1 == b { print $7 }' | sort | paste -sd' ')" "and each clip knows its game"
+out=$(node --test "$REPO/tests/components/favs.test.mjs" 2>&1) || { printf '%s\n' "$out" | grep -E "^not ok|expected|actual" >&2; fail "stars across a reload"; }
+grep -q 'F.keep(lib.favs' "$REPO/home/.config/quickshell/torus/games/ClipLibrary.qml" || fail "the clip list does not keep a fresh star over a reload"
 echo "library: ok"

@@ -7,7 +7,7 @@ trap 'rm -rf "$F"' EXIT
 mkdir -p "$F/bin" "$F/run"
 export PATH=$F/bin:$PATH XDG_RUNTIME_DIR=$F/run STUB_LOG=$F/calls STUB_XML=$F/xml
 for c in nmcli notify-send wl-copy qs slurp grim xdg-open torus-launch; do
-  printf '#!/usr/bin/env bash\necho "%s $*" >> "$STUB_LOG"\n[[ %s == nmcli && -n ${STUB_NMCLI_FAIL:-} ]] && exit 1\n[[ %s == wl-copy ]] && cat >> "$STUB_LOG.clip"\nexit 0\n' "$c" "$c" "$c" > "$F/bin/$c"
+  printf '#!/usr/bin/env bash\necho "%s $*" >> "$STUB_LOG"\n[[ %s == nmcli && -n ${STUB_NMCLI_FAIL:-} ]] && exit 1\n[[ %s == wl-copy ]] && cat >> "$STUB_LOG.clip"\n[[ %s == nmcli ]] && cat > "$STUB_LOG.in"\nexit 0\n' "$c" "$c" "$c" "$c" > "$F/bin/$c"
 done
 cat > "$F/bin/zbarimg" <<'S'
 #!/usr/bin/env bash
@@ -77,11 +77,13 @@ assert_eq "fail" "$("$Q" join 1 Other || true)" "join refuses when the SSID does
 assert_eq "fail" "$("$Q" join '1;rm' Home || true)" "join needs a number"
 [[ ! -s $STUB_LOG ]] || fail "nmcli ran for a refused join: $(cat "$STUB_LOG")"
 assert_eq "ok" "$("$Q" join 1 Home)" "join a WPA network"
-assert_eq "nmcli device wifi connect Home password secret pw" "$(tail -n 1 "$STUB_LOG")" "nmcli gets SSID and password"
+assert_eq "nmcli --ask device wifi connect Home" "$(tail -n 1 "$STUB_LOG")" "nmcli asks, so no password in its arguments"
+assert_eq "secret pw" "$(cat "$STUB_LOG.in")" "the password goes in through stdin"
 "$Q" join 2 Open > /dev/null
 assert_eq "nmcli device wifi connect Open" "$(tail -n 1 "$STUB_LOG")" "open network: no password"
+assert_eq "" "$(cat "$STUB_LOG.in")" "open network: nothing on stdin"
 "$Q" join 3 Hid > /dev/null
-assert_eq "nmcli device wifi connect Hid password p hidden yes" "$(tail -n 1 "$STUB_LOG")" "hidden network"
+assert_eq "nmcli --ask device wifi connect Hid hidden yes" "$(tail -n 1 "$STUB_LOG")" "hidden network"
 assert_eq "fail" "$(STUB_NMCLI_FAIL=1 "$Q" join 1 Home || true)" "nmcli failure reported"
 
 rm -f "$F/run/torus-qr-found.json" "$STUB_LOG" "$STUB_LOG.clip"

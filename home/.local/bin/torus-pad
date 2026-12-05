@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+import errno
+import fcntl
+import glob
+import os
+import re
+import selectors
+import struct
+import subprocess
+import sys
+import time
+
+INPUT = os.environ.get("TORUS_INPUT", "/sys/class/input")
+DEV = os.environ.get("TORUS_DEV", "/dev/input")
+LEDS = os.environ.get("TORUS_LEDS", "/sys/class/leds")
+EVENT = struct.Struct("llHHi")
+BTN_SOUTH, BTN_EAST, BTN_MODE = 0x130, 0x131, 0x13C
+DPAD = {0x220: "up", 0x221: "down", 0x222: "left", 0x223: "right"}
+MAC = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
+FIRST, AGAIN, ACTIVE = 0.4, 0.12, 60
+
+
+def usage():
+    sys.exit("usage: torus-pad light <#rrggbb> | watch | off <mac>")
+
+
+def light(hexcolor):
+    m = re.fullmatch(r"#?([0-9A-Fa-f]{6})", hexcolor)
+    if not m:
+        usage()
+    rgb = dict(zip(("red", "green", "blue"), (int(m.group(1)[i:i + 2], 16) for i in (0, 2, 4))))
+    done = 0
+    for d in sorted(glob.glob(os.path.join(LEDS, "*:rgb:indicator"))):
+        try:
+            with open(os.path.join(d, "multi_index")) as f:
+                order = f.read().split()
+            with open(os.path.join(d, "multi_intensity"), "w") as f:
+                f.write(" ".join(str(rgb.get(c, 0)) for c in order) + "\n")
+            with open(os.path.join(d, "brightness"), "w") as f:
+                f.write("255\n")
+            done += 1
+        except OSError:
+            pass
+    print(done)
+
+
+def off(mac):
+    if not MAC.match(mac):
+        usage()
+    r = subprocess.run(["bluetoothctl", "disconnect", mac.upper()], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    sys.exit(r.returncode)
+
+
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def is_pad(dev):
+    words = read(os.path.join(dev, "capabilities", "key")).split()
+    if not words:
+        return False
+    bits = int("".join(w.zfill(16) for w in words), 16)
+    return all(bits >> b & 1 for b in (BTN_SOUTH, BTN_MODE))
+
+
+def absrange(fd, code):
+    try:
+        buf = fcntl.ioctl(fd, 0x80184540 + code, bytes(24))
+        _, lo, hi, _, _, _ = struct.unpack("iiiiii", buf)
+        if hi > lo:
+            return lo, hi
+    except OSError:
+        pass
+    return 0, 255
+
+
+class Pad:
+    def __init__(self, node, fd, mac, link):
+        self.node, self.fd, self.mac, self.link = node, fd, mac, link
+        self.axis = {0: 0.0, 1: 0.0}
+        self.hat = {0: 0, 1: 0}
+        self.held = set()
+        self.ranges = {c: absrange(fd, c) for c in (0, 1)}
+        self.dir = ""
+        self.next = 0.0
+        self.active = 0.0
+
+
+def say(*words):
+    print(*words, flush=True)
+
+
+def scan(pads, sel):
+    seen = set()
+    for path in sorted(glob.glob(os.path.join(INPUT, "event*"))):
+        node = os.path.basename(path)
+        dev = os.path.join(path, "device")
+        if not is_pad(dev):
+            continue
+        seen.add(node)
+        if node in pads:
+            continue
+        try:
+            fd = os.open(os.path.join(DEV, node), os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            continue
+        mac = read(os.path.join(dev, "uniq")).lower()
+        link = "bt" if read(os.path.join(dev, "id", "bustype")) == "0005" else "usb"
+        p = Pad(node, fd, mac if MAC.match(mac) else "", link)
+        pads[node] = p
+        sel.register(fd, selectors.EVENT_READ, p)
+        say("pad", p.mac or "-", p.link)
+    for node in [n for n in pads if n not in seen]:
+        drop(pads, sel, pads[node])
+
+
+def drop(pads, sel, p):
+    sel.unregister(p.fd)
+    os.close(p.fd)
+    del pads[p.node]
+    say("gone", p.mac or "-")
+
+
+def direction(p):
+    if p.held:
+        return sorted(p.held)[0]
+    if p.hat[1] or p.hat[0]:
+        return ("up" if p.hat[1] < 0 else "down") if p.hat[1] else ("left" if p.hat[0] < 0 else "right")
+    x, y = p.axis[0], p.axis[1]
+    if max(abs(x), abs(y)) < (0.4 if p.dir else 0.6):
+        return ""
+    if abs(y) >= abs(x):
+        return "up" if y < 0 else "down"
+    return "left" if x < 0 else "right"
+
+
+def touch(p, now):
+    if now - p.active >= ACTIVE:
+        p.active = now
+        say("active", p.mac or "-")
+
+
+def handle(p, typ, code, value, now):
+    if typ == 1:
+        if value:
+            touch(p, now)
+        if value == 1 and code == BTN_MODE:
+            say("ps", p.mac or "-")
+        elif value == 1 and code == BTN_SOUTH:
+            say("a", p.mac or "-")
+        elif value == 1 and code == BTN_EAST:
+            say("b", p.mac or "-")
+        elif code in DPAD:
+            (p.held.add if value else p.held.discard)(DPAD[code])
+    elif typ == 3 and code in (0x10, 0x11):
+        p.hat[code - 0x10] = value
+        if value:
+            touch(p, now)
+    elif typ == 3 and code in (0, 1):
+        lo, hi = p.ranges[code]
+        v = (value - lo) / (hi - lo) * 2 - 1
+        p.axis[code] = v
+        if abs(v) > 0.25:
+            touch(p, now)
+
+
+def step(p, now):
+    d = direction(p)
+    if d != p.dir:
+        p.dir = d
+        if d:
+            say(d, p.mac or "-")
+            p.next = now + FIRST
+    elif d and now >= p.next:
+        say(d, p.mac or "-")
+        p.next = now + AGAIN
+
+
+def watch():
+    pads, sel = {}, selectors.DefaultSelector()
+    rescan = 0.0
+    while True:
+        now = time.monotonic()
+        if now >= rescan:
+            scan(pads, sel)
+            rescan = now + 2
+        wait = rescan - now
+        for p in pads.values():
+            if p.dir:
+                wait = min(wait, max(0, p.next - now))
+        for key, _ in sel.select(max(0.01, wait)):
+            p = key.data
+            try:
+                data = os.read(p.fd, EVENT.size * 64)
+            except BlockingIOError:
+                continue
+            except OSError as e:
+                if e.errno in (errno.ENODEV, errno.EIO, errno.EBADF):
+                    drop(pads, sel, p)
+                    continue
+                raise
+            if not data:
+                drop(pads, sel, p)
+                continue
+            now = time.monotonic()
+            for off_ in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                _, _, typ, code, value = EVENT.unpack_from(data, off_)
+                handle(p, typ, code, value, now)
+        now = time.monotonic()
+        for p in list(pads.values()):
+            step(p, now)
+
+
+def main():
+    a = sys.argv[1:]
+    if a[:1] == ["light"] and len(a) == 2:
+        light(a[1])
+    elif a == ["watch"]:
+        try:
+            watch()
+        except (KeyboardInterrupt, BrokenPipeError):
+            pass
+    elif a[:1] == ["off"] and len(a) == 2:
+        off(a[1])
+    else:
+        usage()
+
+
+if __name__ == "__main__":
+    main()

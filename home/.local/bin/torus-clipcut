@@ -114,7 +114,7 @@ def cmd_cut(path, start, end, keep_only):
         if r.returncode != 0 or ndur <= 0 or nvideo == 0 or naudio != audio:
             sys.exit("torus-clipcut: ffmpeg could not cut it: " + (r.stderr.strip().splitlines() or ["no output"])[-1])
         replaced = False
-        if keep_only and run("torus-trash", "put", path).returncode == 0:
+        if keep_only and run("torus-trash", "put", "--replaced", path).returncode == 0:
             os.replace(tmp, path)
             dest, replaced = path, True
         else:

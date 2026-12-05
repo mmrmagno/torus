@@ -164,6 +164,11 @@ Singleton {
         modes = m
     }
 
+    property var fits: ({})
+    function reportFit(screenName, fit) {
+        fits[screenName] = fit
+    }
+
     signal firstSong()
     property string heardOn: ""
     FileView {

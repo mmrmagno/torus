@@ -134,6 +134,36 @@ check_island() {
   if [[ -z $bad ]]; then section island ok "states notification, osd, recording, idle; now $st"; else section island fail "$bad now: $st"; fi
 }
 
+check_islandlong() {
+  local bad="" d=${XDG_DOWNLOAD_DIR:-$HOME/Downloads} long="Sunflower (Spider-Man: Into the Spider-Verse) and quite a few more words" focused kind f w got=""
+  focused=$(hyprctl monitors -j | jq -r '.[] | select(.focused).name')
+  fits() {
+    f=$("${QS[@]}" islandFit 2>/dev/null | tail -n 1 | jq -r --arg s "$focused" '.[$s]')
+    w=${f#*:}
+    [[ $f == "$1":* ]] && ((${w%/*} + 20 <= ${w#*/} && ${w#*/} <= 460)) || bad+="$1[$f] "
+    got+="$f "
+  }
+  "${QS[@]}" closeAll > /dev/null
+  "${QS[@]}" islandFlash osd "5%" > /dev/null; sleep 0.8
+  f=$("${QS[@]}" islandFit 2>/dev/null | tail -n 1 | jq -r --arg s "$focused" '.[$s]')
+  [[ $f == osd:*/300 ]] || bad+="short[$f] "
+  "${QS[@]}" islandFlash osd "Queued: $long" > /dev/null; sleep 0.8
+  fits osd
+  [[ -n ${SHOTS:-} ]] && grim -o "$focused" "$SHOTS/osd.png"
+  sleep 5
+  "${QS[@]}" timerStart "5m $long" > /dev/null; sleep 0.8
+  fits timer
+  [[ -n ${SHOTS:-} ]] && grim -o "$focused" "$SHOTS/timer.png"
+  "${QS[@]}" timerStop > /dev/null
+  mkdir -p "$d"
+  head -c 3000000 /dev/urandom > "$d/parity $long.tar.zst.part"; sleep 1.2
+  head -c 3000000 /dev/urandom >> "$d/parity $long.tar.zst.part"; sleep 1.2
+  fits progress
+  [[ -n ${SHOTS:-} ]] && grim -o "$focused" "$SHOTS/progress.png"
+  rm -f "$d/parity $long.tar.zst.part"; sleep 1
+  if [[ -z $bad ]]; then section islandlong ok "a long song, timer or file name ends in an ellipsis inside the pill (row/pill: $got), short ones stay 300 px"; else section islandlong fail "$bad"; fi
+}
+
 check_title() {
   local bad="" a b n
   local say="${XDG_RUNTIME_DIR:-/tmp}/parity-title"
@@ -1190,6 +1220,67 @@ check_containers() {
   if [[ -z $bad ]]; then section containers ok "podman container in the dev pill and under c in the palette, stop works"; else section containers fail "$bad"; fi
 }
 
+check_pad() {
+  local bad="" fifo=/tmp/parity-pad.fifo n id1 id2 st i
+  "${QS[@]}" gamemode false > /dev/null 2>&1
+  [[ $("${QS[@]}" isOpen games) == true ]] && "${QS[@]}" gamesToggle > /dev/null && sleep 0.5
+  (( $(~/.local/bin/torus-games | wc -l) >= 2 )) || { section pad fail "need two fake Steam games in the VM"; return; }
+  rm -f /tmp/parity-xdg-open "$fifo"; mkfifo "$fifo"
+  mkdir -p ~/.local/share/applications
+  printf '#!/bin/sh\necho "$1" > /tmp/parity-xdg-open\n' > /tmp/parity-steam; chmod +x /tmp/parity-steam
+  printf '[Desktop Entry]\nType=Application\nName=parity steam\nExec=/tmp/parity-steam %%u\nMimeType=x-scheme-handler/steam;\n' > ~/.local/share/applications/parity-steam.desktop
+  xdg-mime default parity-steam.desktop x-scheme-handler/steam
+  sudo python3 "$REPO/vm/pad-fake.py" < "$fifo" > /tmp/parity-pad.out 2>&1 &
+  exec 7> "$fifo"
+  for i in $(seq 20); do grep -q ready /tmp/parity-pad.out && break; sleep 0.2; done
+  n=$(grep -l '^Parity Pad$' /sys/class/input/event*/device/name 2> /dev/null | head -1 | cut -d/ -f5)
+  [[ -n $n ]] && sudo setfacl -m "u:$USER:r" "/dev/input/$n"
+  for i in $(seq 25); do [[ $("${QS[@]}" padState) == *'"-=usb"'* ]] && break; sleep 0.2; done
+  [[ $("${QS[@]}" padState) == *'"-=usb"'* ]] || bad+="no-pad[$n $("${QS[@]}" padState)] "
+  echo ps >&7; sleep 1.5
+  [[ $("${QS[@]}" isOpen games) == true ]] || bad+="ps-no-hub "
+  echo a >&7; sleep 1.5
+  id1=$(cat /tmp/parity-xdg-open 2> /dev/null); rm -f /tmp/parity-xdg-open
+  [[ $id1 == steam://rungameid/* ]] || bad+="cross[$id1] "
+  [[ $("${QS[@]}" isOpen games) == false ]] || bad+="cross-still-open "
+  echo ps >&7; sleep 1.5; echo right >&7; echo a >&7; sleep 1.5
+  id2=$(cat /tmp/parity-xdg-open 2> /dev/null); rm -f /tmp/parity-xdg-open
+  [[ $id2 == steam://rungameid/* && $id2 != "$id1" ]] || bad+="dpad[$id1 $id2] "
+  echo ps >&7; sleep 1.5; echo b >&7; sleep 1
+  [[ $("${QS[@]}" isOpen games) == false ]] || bad+="circle-open "
+  [[ -e /tmp/parity-xdg-open ]] && bad+="circle-launched "
+  echo ps >&7; sleep 1.5; echo ps >&7; sleep 1
+  [[ $("${QS[@]}" isOpen games) == false ]] || bad+="ps-twice-open "
+  "${QS[@]}" gamemode true > /dev/null; sleep 0.5
+  echo ps >&7; sleep 1.2
+  [[ $("${QS[@]}" isOpen games) == false ]] || { bad+="ps-in-game "; "${QS[@]}" gamesToggle > /dev/null; }
+  "${QS[@]}" gamemode false > /dev/null
+  exec 7>&-
+  for i in $(seq 25); do [[ $("${QS[@]}" padState) != *'"-=usb"'* ]] && break; sleep 0.2; done
+  [[ $("${QS[@]}" padState) != *'"-=usb"'* ]] || bad+="not-gone "
+  rm -f ~/.local/share/applications/parity-steam.desktop "$fifo"
+  "${QS[@]}" feelSet padOff 2 > /dev/null; sleep 0.3
+  "${QS[@]}" padFeed "pad aa:bb:cc:dd:ee:01 usb" > /dev/null
+  "${QS[@]}" padFeed "pad aa:bb:cc:dd:ee:02 bt" > /dev/null
+  "${QS[@]}" gamemode true > /dev/null; sleep 3.5
+  [[ $("${QS[@]}" padState) != *'off:aa:bb:cc:dd:ee:02'* ]] || bad+="off-in-game "
+  "${QS[@]}" gamemode false > /dev/null; sleep 1
+  "${QS[@]}" padFeed "up aa:bb:cc:dd:ee:02" > /dev/null; sleep 1.2
+  [[ $("${QS[@]}" padState) != *'off:aa:bb:cc:dd:ee:02'* ]] || bad+="off-while-used "
+  sleep 3
+  st=$("${QS[@]}" padState)
+  [[ $st == *'"last":"off:aa:bb:cc:dd:ee:02"'* ]] || bad+="idle-off[$st] "
+  "${QS[@]}" padFeed "gone aa:bb:cc:dd:ee:01" > /dev/null; "${QS[@]}" padFeed "gone aa:bb:cc:dd:ee:02" > /dev/null
+  "${QS[@]}" feelSet padOff 900 > /dev/null
+  "${QS[@]}" deviceChargeFeed parity-ds DualSense\ Wireless\ Controller 1 90 > /dev/null
+  [[ $("${QS[@]}" deviceChargeFeed parity-ds DualSense\ Wireless\ Controller 4 100) == "full:DualSense" ]] || bad+="no-full "
+  "${QS[@]}" deviceChargeFeed parity-ds x 1 40 > /dev/null
+  [[ $("${QS[@]}" deviceChargeFeed parity-ds Pad 4 100) == "full:Pad" ]] || bad+="full-not-rearmed "
+  [[ $("${QS[@]}" deviceChargeFeed parity-ds Other 4 100) == "full:Pad" ]] || bad+="full-twice "
+  [[ -n $bad ]] && { timeout 10 grim -o Virtual-1 /tmp/parity-fail-pad.png; journalctl --user -u torus-shell --since "-90s" -o cat > /tmp/parity-fail-pad.log; }
+  if [[ -z $bad ]]; then section pad ok "a gamepad: PS opens the game hub and closes it, D-pad moves, Cross launches, Circle backs out, nothing in game mode; unplug is seen; an unused wireless pad turns off after the Feel time, never in game mode or while used; full once per charge"; else section pad fail "$bad"; fi
+}
+
 check_games() {
   local bad="" S=~/.local/share/Steam
   "${QS[@]}" recallForget > /dev/null 2>&1
@@ -1969,8 +2060,20 @@ check_clippics() {
   for _ in $(seq 40); do [[ $("${QS[@]}" clipText 0 | tail -n 1) == "copied behind my back" ]] && break; sleep 0.1; done
   sleep 0.5
   [[ $p == "older line"* && $("${QS[@]}" clipSelected | tail -n 1) == "$p" ]] || bad+="selection-moved[$p -> $("${QS[@]}" clipSelected | tail -n 1)] "
+  magick -size 2200x1400 xc: +noise Random png:- | wl-copy --type image/png
+  for _ in $(seq 60); do p=$(cliphist list | sed -n 1p); [[ $p == *"jpeg 2200x1400"* ]] && break; sleep 0.25; done
+  [[ $p == *"jpeg 2200x1400"* ]] || bad+="over-5-MB[$p] "
+  [[ $(wl-paste --list-types | head -1) == image/png ]] || bad+="clipboard-changed "
+  "${QS[@]}" closeAll > /dev/null
+  magick -delay 10 -size 900x400 xc:red xc:lime xc:blue -loop 0 gif:- | wl-copy --type image/gif
+  for _ in $(seq 60); do [[ $(cliphist list | sed -n 1p) == *"gif 900x400"* ]] && break; sleep 0.25; done
+  "${QS[@]}" clipToggle > /dev/null
+  for _ in $(seq 60); do p=$("${QS[@]}" clipPicture | tail -n 1); [[ $p == "image 900x400|"*"|big gif 3" ]] && break; sleep 0.1; done
+  [[ $p == "image 900x400|"*"|big gif 3" ]] || bad+="gif-not-moving[$p] "
+  sleep 1
+  file -b "$pics"/*.img | grep -q "^GIF image data, version 89a, 900 x 400" || bad+="gif-flattened "
   "${QS[@]}" closeAll > /dev/null; cliphist wipe
-  if [[ -z $bad ]]; then section clippics ok "six new screenshots show within ${k} ms of opening the clipboard, cached at 640 px and private; a copy made while it is open shows up"; else section clippics fail "$bad"; fi
+  if [[ -z $bad ]]; then section clippics ok "six new screenshots show within ${k} ms of opening the clipboard, cached at 640 px and private; a copy made while it is open shows up; a GIF plays in the preview"; else section clippics fail "$bad"; fi
 }
 
 check_clipwarm() {
@@ -2478,10 +2581,10 @@ see_kitty() { hyprctl getprop "address:$1" opacity 2> /dev/null; }
 see_global() { hyprctl getoption decoration:active_opacity -j | jq -r '.float * 100 | round'; }
 
 music_keyring() {
-  printf probe | secret-tool store --label=parity service torus-parity k v > /dev/null 2>&1 && { secret-tool clear service torus-parity k v; return 0; }
+  printf probe | timeout 5 secret-tool store --label=parity service torus-parity k v > /dev/null 2>&1 && { secret-tool clear service torus-parity k v; return 0; }
   echo -n vmkeyring | gnome-keyring-daemon --replace --unlock --components=secrets > /dev/null 2>&1
   sleep 1
-  printf probe | secret-tool store --label=parity service torus-parity k v > /dev/null 2>&1 && secret-tool clear service torus-parity k v
+  printf probe | timeout 5 secret-tool store --label=parity service torus-parity k v > /dev/null 2>&1 && secret-tool clear service torus-parity k v
 }
 
 music_fixture() {
@@ -3195,7 +3298,7 @@ check_homelab() {
 }
 
 check_cutter() {
-  local bad="" d=$HOME/Videos/Clips/hollow-knight c sum n dur
+  local bad="" d=$HOME/Videos/Clips/hollow-knight c c2 sum n dur
   "${QS[@]}" recallForget > /dev/null 2>&1
   mkdir -p "$d"
   c=$d/hollow-knight-2026-01-01-000000.mp4
@@ -3223,9 +3326,18 @@ check_cutter() {
   [[ $(md5sum < "$c") == "$sum" ]] || bad+="original-changed "
   wtype -k Escape; sleep 0.5
   [[ $("${QS[@]}" isOpen games) == true ]] || bad+="esc-left-hub "
+  wtype -M ctrl -k e -m ctrl; sleep 4
+  for _ in 1 2 3 4; do wtype -k Right; sleep 0.1; done
+  sleep 0.3; wtype "]"; sleep 0.3
+  c2=$(md5sum "$d"/*.mp4)
+  wtype -M ctrl -k Return -m ctrl; sleep 0.5; wtype -M ctrl -k Return -m ctrl; sleep 5
+  [[ $(md5sum "$d"/*.mp4) != "$c2" ]] || bad+="keep-only-did-nothing "
+  "${QS[@]}" trashUndo > /dev/null; sleep 2.5
+  [[ $(md5sum "$d"/*.mp4) == "$c2" ]] || bad+="undo-after-keep-only "
+  wtype -k Escape; sleep 0.5
   "${QS[@]}" gamesToggle > /dev/null
   rm -f "$c" "$d"/hollow-knight-2026-01-01-000000-cut-*.mp4
-  if [[ -z $bad ]]; then section cutter ok "Ctrl+E on a clip opens the cutter, [ and ] mark a part, Enter saves a ${dur%.*} s copy on keyframes, the original stays, Esc goes back to the hub"; else section cutter fail "$bad"; fi
+  if [[ -z $bad ]]; then section cutter ok "Ctrl+E on a clip opens the cutter, [ and ] mark a part, Enter saves a ${dur%.*} s copy on keyframes, the original stays, Esc goes back to the hub; Undo after keep only brings the original back"; else section cutter fail "$bad"; fi
 }
 
 check_steam() {
@@ -3500,7 +3612,18 @@ check_downloads() {
   "${QS[@]}" clearNotifs > /dev/null 2>&1
   pkill -f "notify-send -a Downloads" 2> /dev/null
   rm -f "$d/$n" "$d/$n.part"
-  if [[ -z $bad ]]; then section downloads ok "a browser download shows a ring on the island with size and speed, then a notification with Open and Show in folder"; else section downloads fail "$bad"; fi
+  : > "$d/Zq1$n.part"; sleep 1
+  mv "$d/Zq1$n.part" "$d/$n.part"; head -c 4000 /dev/urandom >> "$d/$n.part"; sleep 1.5
+  st=$("${QS[@]}" browserDownloads 2>/dev/null | tail -n 1)
+  [[ $(jq -r '.jobs | length' <<<"$st") == 1 && $(jq -r '.jobs[0]' <<<"$st") == "$n:"* ]] || bad+="zen-rename[$st] "
+  mv "$d/$n.part" "$d/$n"; sleep 1.5
+  st=$("${QS[@]}" browserDownloads 2>/dev/null | tail -n 1)
+  [[ $(jq -r '.jobs | length' <<<"$st") == 0 ]] || bad+="zen-stuck[$st] "
+  : > "$d/$n.part"; sleep 1; rm -f "$d/$n.part"
+  "${QS[@]}" clearNotifs > /dev/null 2>&1
+  pkill -f "notify-send -a Downloads" 2> /dev/null
+  rm -f "$d/$n" "$d/$n.part" "$d/Zq1$n.part"
+  if [[ -z $bad ]]; then section downloads ok "a browser download shows a ring on the island with size and speed, also when the browser renames it on the way (Zen), then a notification with Open and Show in folder"; else section downloads fail "$bad"; fi
 }
 
 check_safeupdate() {
@@ -3895,6 +4018,7 @@ case ${1:-all} in
   overlay) check_overlay ;;
   containers) check_containers ;;
   games) check_games ;;
+  pad) check_pad ;;
   threads) check_threads ;;
   displays) check_displays ;;
   face) check_face ;;
@@ -3979,6 +4103,7 @@ case ${1:-all} in
   notifkeys) check_notifkeys ;;
   notify) check_notify ;;
   island) check_island ;;
+  islandlong) check_islandlong ;;
   title) check_title ;;
   widgets) check_widgets ;;
   groups) check_groups ;;
@@ -3989,7 +4114,7 @@ case ${1:-all} in
   corners) check_corners ;;
   binds) check_binds ;;
   bar) check_bar ;;
-  all) check_binds; check_bar; check_notify; check_island; check_title; check_groups; check_clip; check_clipboard; check_qr; check_clipplain; check_clippics; check_clipwarm; check_ai; check_widgets; check_corners; check_donut; check_dashboard; check_look; check_webapp; check_lock; check_spin; check_night; check_palette; check_palette2; check_quicklook; check_projects; check_ssh; check_servers; check_cmddone; check_trust; check_github; check_scratch; check_meeting; check_overlay; check_containers; check_games; check_threads; check_displays; check_face; check_reload; check_follow; check_focus; check_switch; check_pass; check_mixer; check_picker; check_coverkeys; check_shot; check_shotwindow; check_shotpin; check_qrscan; check_wsmove; check_dragout; check_zoom; check_trash; check_undorace; check_envknobs; check_launchenv; check_panels; check_pins; check_smart; check_session; check_rules; check_calendar; check_polkit; check_media; check_artquant; check_motion; check_keys; check_rings; check_polish; check_gpuwatch; check_popuprest; check_notifkeys; check_capturekeys; check_clips2; check_recall; check_hubpolish; check_update; check_cheatsheet; check_budget; check_barfit; check_opentime; check_reverse; check_flash; check_escape; check_calm; check_faceisland; check_feel; check_seethrough; check_music; check_homelab; check_play; check_playkeep; check_gsi; check_battery; check_psr; check_ruler; check_draw; check_safeupdate; check_downloads; check_moments; check_btbattery; check_ddc; check_steamdl; check_cleanup; check_library; check_gamesettings; check_steam; check_steamheld; check_cutter; check_meetjoin; check_layout; check_living; check_otp; check_crashlog; check_segv; check_fit; check_scopes; check_qmllog ;;
+  all) check_binds; check_bar; check_notify; check_island; check_title; check_islandlong; check_groups; check_clip; check_clipboard; check_qr; check_clipplain; check_clippics; check_clipwarm; check_ai; check_widgets; check_corners; check_donut; check_dashboard; check_look; check_webapp; check_lock; check_spin; check_night; check_palette; check_palette2; check_quicklook; check_projects; check_ssh; check_servers; check_cmddone; check_trust; check_github; check_scratch; check_meeting; check_overlay; check_containers; check_games; check_pad; check_threads; check_displays; check_face; check_reload; check_follow; check_focus; check_switch; check_pass; check_mixer; check_picker; check_coverkeys; check_shot; check_shotwindow; check_shotpin; check_qrscan; check_wsmove; check_dragout; check_zoom; check_trash; check_undorace; check_envknobs; check_launchenv; check_panels; check_pins; check_smart; check_session; check_rules; check_calendar; check_polkit; check_media; check_artquant; check_motion; check_keys; check_rings; check_polish; check_gpuwatch; check_popuprest; check_notifkeys; check_capturekeys; check_clips2; check_recall; check_hubpolish; check_update; check_cheatsheet; check_budget; check_barfit; check_opentime; check_reverse; check_flash; check_escape; check_calm; check_faceisland; check_feel; check_seethrough; check_music; check_homelab; check_play; check_playkeep; check_gsi; check_battery; check_psr; check_ruler; check_draw; check_safeupdate; check_downloads; check_moments; check_btbattery; check_ddc; check_steamdl; check_cleanup; check_library; check_gamesettings; check_steam; check_steamheld; check_cutter; check_meetjoin; check_layout; check_living; check_otp; check_crashlog; check_segv; check_fit; check_scopes; check_qmllog ;;
   *) echo "unknown section: $1" >&2; exit 1 ;;
 esac
 echo "parity: $passed/$total"

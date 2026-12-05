@@ -54,4 +54,12 @@ echo "[x] AppID 730 update started : download 0/1000, store 0/0" >> "$F/steam/lo
 for _ in $(seq 40); do grep -q '"pct": 30' "$F/events2" 2> /dev/null && break; sleep 0.2; done
 kill "$p" 2> /dev/null || true
 grep -q '"kind": "download", "state": "running", "appid": "730", "name": "Counter-Strike 2", "pct": 30' "$F/events2" || fail "follow reads the manifest while a download runs: $(cat "$F/events2")"
+mkdir -p "$F/kill"
+printf '#!/usr/bin/env bash\necho $$ > "%s/child"\nexec sleep 60\n' "$F" > "$F/kill/tail"; chmod +x "$F/kill/tail"
+PATH=$F/kill:$PATH TORUS_STEAM=$F/steam "$S" follow > /dev/null 2>&1 &
+p=$!
+for _ in $(seq 50); do [[ -s $F/child ]] && break; sleep 0.1; done
+kill -9 "$p"; wait "$p" 2> /dev/null || true
+sleep 0.3
+kill -0 "$(cat "$F/child")" 2> /dev/null && { kill "$(cat "$F/child")"; fail "tail outlives a killed watcher"; }
 echo "steamlog: ok"

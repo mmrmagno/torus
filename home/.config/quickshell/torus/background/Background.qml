@@ -31,6 +31,13 @@ PanelWindow {
             GradientStop { position: 0; color: Theme.base }
             GradientStop { position: 1; color: Theme.mantle }
         }
+
+        ShaderEffect {
+            anchors.fill: parent
+            property color upper: Theme.base
+            property color lower: Theme.mantle
+            fragmentShader: "file://" + (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/torus/shaders/wash.frag.qsb"
+        }
     }
 
     Text {

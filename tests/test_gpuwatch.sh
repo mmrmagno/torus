@@ -39,5 +39,12 @@ sleep 0.5
 assert_eq 1 "$(grep -c '^notify-send' "$LOG")" "a new reset while running is announced once"
 grep -q 'qs -c torus ipc call torus logoutToggle' "$LOG" || fail "Reboot now opens the logout menu (it asks), it never reboots by itself"
 grep -v '^notify-send' "$LOG" | grep -qiE 'reboot|poweroff' && fail "never reboots by itself"
+printf '#!/usr/bin/env bash\n[[ $* == *" -f "* ]] && { echo $$ > "%s/child"; exec sleep 60; }\nexit 0\n' "$F" > "$F/bin/journalctl"
+"$G" follow > /dev/null 2>&1 &
+p=$!
+for _ in $(seq 50); do [[ -s $F/child ]] && break; sleep 0.1; done
+kill -9 "$p"; wait "$p" 2> /dev/null || true
+sleep 0.3
+kill -0 "$(cat "$F/child")" 2> /dev/null && { kill "$(cat "$F/child")"; fail "journalctl outlives a killed watcher"; }
 assert_fails "$G" nonsense
 echo "gpuwatch: ok"

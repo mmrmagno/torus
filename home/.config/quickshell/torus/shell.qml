@@ -36,6 +36,7 @@ ShellRoot {
     Component.onCompleted: {
         DeviceBattery.startedAt = Date.now()
         GpuWatch.last
+        Pad.any
     }
 
     Variants {

@@ -36,7 +36,10 @@ Singleton {
                 } catch (e) {}
             }
         }
-        onExited: restart.start()
+        onExited: {
+            root.jobs = ({})
+            restart.start()
+        }
     }
 
     Timer {

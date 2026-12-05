@@ -1,0 +1,2 @@
+# torus: let the wheel group color the controller light bar (torus-pad light)
+SUBSYSTEM=="leds", KERNEL=="input*:rgb:indicator", RUN+="/bin/sh -c 'for f in /sys%p/multi_intensity /sys%p/brightness; do [ -e $$f ] && chgrp wheel $$f && chmod g+w $$f; done; true'"

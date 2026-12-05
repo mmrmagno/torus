@@ -30,6 +30,14 @@ for d, _, files in os.walk("."):
             if not run or not ("Theme.motion > 0" in run[0] or "root.breathe" in run[0]):
                 print(f"{p}:{k + 1} loops with motion off")
         for i, l in enumerate(L):
+            if re.match(r"\s*AnimatedImage \{", l):
+                ind = len(l) - len(l.lstrip())
+                e = i + 1
+                while e < len(L) and not (L[e].strip() == "}" and len(L[e]) - len(L[e].lstrip()) == ind):
+                    e += 1
+                if not any("playing:" in x and "Theme.motion > 0" in x for x in L[i:e]):
+                    print(f"{p}:{i + 1} an animated picture plays with motion off")
+        for i, l in enumerate(L):
             c = re.search(r"\b(?:Animation|PauseAnimation) \{.*\bduration: *([^;}]+)", l)
             if c and i not in loops and not re.search(r"Theme\.(dur|motion)|^0\b|^[0-9]+\b|lock\.fading", c[1]):
                 print(f"{p}:{i + 1} has a computed duration the motion settings can't reach")

@@ -132,8 +132,20 @@ out=$(TZ=Europe/Zurich "$D" 2>&1) && fail "a failed nightly is a problem"
 grep -q 'FAIL  nightly    parity failed Thu 04:31: 50/52' <<< "$out" || fail "failed nightly named: $(grep nightly <<< "$out")"
 rm -f "$XDG_STATE_HOME/torus/parity-nightly"
 
+export TORUS_LEDS=$F/leds
 out=$("$D" 2>&1) || true
 grep -q ' psr ' <<< "$out" && fail "a desktop has no psr line"
+grep -q ' pad ' <<< "$out" && fail "no controller, no pad line"
+mkdir -p "$F/leds/input33:rgb:indicator"
+echo "0 0 0" > "$F/leds/input33:rgb:indicator/multi_intensity"
+out=$("$D" 2>&1) || true
+grep -q 'ok    pad        controller light bar follows the accent' <<< "$out" || fail "writable light bar: $(grep pad <<< "$out")"
+if [[ $EUID -ne 0 ]]; then
+  chmod a-w "$F/leds/input33:rgb:indicator/multi_intensity"
+  out=$("$D" 2>&1) || true
+  grep -q 'warn  pad        controller light bar is not writable; fix: sudo ./install.sh --system' <<< "$out" || fail "locked light bar says the fix: $(grep pad <<< "$out")"
+fi
+grep -q 'chgrp wheel' "$REPO/system/etc/udev/rules.d/91-torus-dualsense.rules" || fail "light bar rule ships with --system"
 mkdir -p "$F/ps/BAT0" "$F/drm/card1/device" "$F/drv/amdgpu"
 ln -sfn "$F/drv/amdgpu" "$F/drm/card1/device/driver"
 echo "BOOT_IMAGE=/vmlinuz-linux root=UUID=x rw quiet" > "$F/cmdline"

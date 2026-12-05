@@ -82,7 +82,7 @@ def locked():
     return f
 
 
-def cmd_put(paths):
+def cmd_put(paths, replaced=False):
     d = load()
     items = held(d)
     batch = []
@@ -96,6 +96,8 @@ def cmd_put(paths):
         name = info_for(path)
         if name:
             e = {"name": name, "path": path, "at": int(time.time())}
+            if replaced:
+                e["replaced"] = True
             items.append(e)
             batch.append(e)
     d["items"] = items
@@ -111,6 +113,10 @@ def newest(d, path):
     return max(found, key=lambda e: e.get("at", 0)) if found else None
 
 
+def aside(path):
+    return subprocess.run(["gio", "trash", "--", path], capture_output=True).returncode == 0 and not os.path.lexists(path)
+
+
 def cmd_undo(paths, hold):
     want = list(dict.fromkeys(os.path.abspath(p) for p in paths))
     deadline = time.time() + 3
@@ -124,7 +130,9 @@ def cmd_undo(paths, hold):
     done = set()
     for e in picks:
         src = os.path.join(TRASH, "files", e["name"])
-        if time.time() - e.get("at", 0) > UNDO_SECS or not ours(e) or os.path.lexists(e["path"]):
+        if time.time() - e.get("at", 0) > UNDO_SECS or not ours(e):
+            continue
+        if os.path.lexists(e["path"]) and not (e.get("replaced") and os.path.isfile(e["path"]) and not os.path.islink(e["path"]) and aside(e["path"])):
             continue
         os.makedirs(os.path.dirname(e["path"]), exist_ok=True)
         shutil.move(src, e["path"])
@@ -176,11 +184,13 @@ a = sys.argv[1:]
 if a and a[0] in ("put", "undo", "empty"):
     hold = locked()
 if len(a) >= 2 and a[0] == "put":
-    sys.exit(cmd_put(a[1:]))
-elif a and a[0] == "undo":
+    swap = a[1] == "--replaced"
+    if a[1 + swap:]:
+        sys.exit(cmd_put(a[1 + swap:], swap))
+if a and a[0] == "undo":
     sys.exit(cmd_undo(a[1:], hold))
 elif a == ["status"]:
     sys.exit(cmd_status())
 elif a == ["empty"]:
     sys.exit(cmd_empty())
-sys.exit("usage: torus-trash put FILE... | undo [FILE...] | status | empty")
+sys.exit("usage: torus-trash put [--replaced] FILE... | undo [FILE...] | status | empty")

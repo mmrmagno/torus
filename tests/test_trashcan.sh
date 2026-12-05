@@ -67,4 +67,20 @@ echo i > "$i"; echo j > "$j"
 "$T" undo "$i" > /dev/null
 "$T" undo > /dev/null || fail "the rest of a batch stays undoable"
 [[ -f $i && -f $j ]] || fail "partial undo then undo brings both back"
+
+k=$F/Videos/Clips/hades/k.mp4; echo original > "$k"
+"$T" put --replaced "$k" > /dev/null
+echo cut > "$k"
+"$T" undo > /dev/null || fail "undo after keep only this part"
+assert_eq original "$(cat "$k")" "undo of a replaced clip brings the original back"
+grep -rqx cut "$F/share/Trash/files" || fail "the cut goes to the trash, it is not overwritten"
+assert_fails "$T" undo
+"$T" put --replaced "$k" > /dev/null
+"$T" undo "$k" > /dev/null || fail "a replaced clip whose cut is gone comes back too"
+assert_eq original "$(cat "$k")" "restored"
+"$T" put --replaced "$k" > /dev/null
+mkdir "$k"; echo keep > "$k/inside"
+assert_fails "$T" undo "$k"
+[[ -f $k/inside ]] || fail "only a file is ever swapped, never a folder"
+assert_fails "$T" put --replaced
 echo "trashcan: ok"

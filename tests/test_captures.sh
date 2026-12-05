@@ -27,6 +27,9 @@ thumb=$(awk -F'\t' '$1 == "video" {print $5}' <<< "$out")
 [[ -s $thumb && $thumb == "$F/cache/torus/thumbs/"*.jpg ]] || fail "video thumbnail cached: $thumb"
 : > "$F/calls"; "$T" > /dev/null
 assert_eq "" "$(cat "$F/calls")" "thumbnail made once"
+touch -d '2026-11-06 10:00' "$F/vids/torus-rec.mp4"
+again=$("$T" | awk -F'\t' '$1 == "video" {print $5}')
+[[ $again != "$thumb" && -s $again ]] || fail "a video that was replaced gets a new thumbnail: $again"
 img=$(awk -F'\t' '$4 ~ /new.png$/ {print $5}' <<< "$out")
 [[ -s $img && $img == "$F/cache/torus/thumbs/"*.png ]] || fail "screenshots get a small cached thumbnail: $img"
 assert_eq 1 "$("$T" 1 | wc -l)" "limit"

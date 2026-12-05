@@ -29,6 +29,28 @@ PanelWindow {
         }
     }
 
+    Connections {
+        target: Pad
+        function onNav(what) {
+            if (root.covered)
+                return
+            if (what === "b")
+                Store.setOpen("games", false)
+            else if (root.view !== "games")
+                return
+            else if (what === "a")
+                root.launch(root.selected)
+            else if (what === "up")
+                grid.moveCurrentIndexUp()
+            else if (what === "down")
+                grid.moveCurrentIndexDown()
+            else if (what === "left")
+                grid.moveCurrentIndexLeft()
+            else if (what === "right")
+                grid.moveCurrentIndexRight()
+        }
+    }
+
     function openSettings(g) {
         if (!g)
             return
@@ -421,7 +443,7 @@ PanelWindow {
             KeyHints {
                 Layout.fillWidth: true
                 visible: root.view === "games"
-                hints: [["↵", "play"], ["Ctrl ↵", "settings"], ["← / →", "move"], ["type", "filter"], ["Tab", "clips"], ["Esc", "close"]]
+                hints: (Pad.any ? [["✕", "play"], ["D-pad", "move"], ["○", "close"]] : []).concat([["↵", "play"], ["Ctrl ↵", "settings"], ["← / →", "move"], ["type", "filter"], ["Tab", "clips"], ["Esc", "close"]])
             }
         }
 

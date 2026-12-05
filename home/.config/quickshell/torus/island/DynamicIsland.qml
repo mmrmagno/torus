@@ -22,20 +22,21 @@ PanelWindow {
     readonly property string resting: Island.recording ? "recording" : Island.sharing ? "sharing" : Zoom.on ? "zoom" : (SteamLog.top || BrowserDownloads.top ? "progress" : (Timers.running ? "timer" : (Focus.running ? "focus" : (narrow ? "" : (Island.player && Feel.islandOn("music") ? "media" : "idle")))))
     readonly property bool faceOn: FaceScan.state !== "idle"
     readonly property string mode: faceOn && focused ? "face" : (flashing && focused ? Island.state : resting)
+    readonly property int maxPill: 460
     readonly property bool lyricRow: mode === "media" && Lyrics.line !== ""
     readonly property int pillWidth: {
         switch (mode) {
         case "face": return Math.max(190, faceText.implicitWidth + 64)
-        case "osd": return 300
+        case "osd": return Math.min(maxPill, Math.max(300, osdRow.implicitWidth + 40))
         case "notification": return 440
         case "shot": return Math.max(460, shotRow.implicitWidth + 20)
         case "trash": return 400
         case "recording": return Math.max(170, recText.implicitWidth + 56)
-        case "sharing": return Math.max(190, shareText.implicitWidth + 56)
+        case "sharing": return Math.min(maxPill, Math.max(190, shareText.implicitWidth + 56))
         case "zoom": return zoomRow.implicitWidth + 48
-        case "progress": return Math.max(220, progText.implicitWidth + 60)
+        case "progress": return Math.min(maxPill, Math.max(220, progressRow.implicitWidth + 44))
         case "focus": return 150
-        case "timer": return Math.max(150, timerText.implicitWidth + 56)
+        case "timer": return Math.min(maxPill, Math.max(150, timerText.implicitWidth + 56))
         case "media": return lyricRow ? 440 : 380
         case "idle": return Math.min(360, Math.max(170, idleText.implicitWidth + 64))
         default: return 0
@@ -53,6 +54,11 @@ PanelWindow {
     property var trashData: ({})
     Binding { target: root; property: "trashData"; value: Island.flashData; when: root.mode === "trash"; restoreMode: Binding.RestoreNone }
 
+    readonly property string fit: {
+        const r = ({ osd: osdRow, progress: progressRow, timer: timerRow, sharing: sharingRow })[mode]
+        return r ? mode + ":" + Math.ceil(r.width) + "/" + pillWidth : ""
+    }
+    onFitChanged: Island.reportFit(screen.name, fit)
     readonly property int barHole: narrow || mode === "" ? 0 : pillWidth
     onBarHoleChanged: Island.setHole(screen.name, barHole)
     onModeChanged: Island.report(screen.name, mode === "" ? "hidden" : mode)
@@ -311,6 +317,8 @@ PanelWindow {
         }
 
         RowLayout {
+            id: osdRow
+            width: Math.min(implicitWidth, root.maxPill - 40)
             opacity: root.mode === "osd" ? 1 : 0
             visible: opacity > 0
             transform: Translate { y: root.mode === "osd" ? 0 : -6; Behavior on y { NumberAnimation { duration: Theme.durMed; easing.type: Easing.OutCubic } } }
@@ -339,6 +347,8 @@ PanelWindow {
             }
             Text {
                 text: root.osdData.label || ""
+                Layout.fillWidth: true
+                elide: Text.ElideRight
                 color: Theme.text
                 font.family: Theme.fontMono
                 font.pixelSize: Theme.fontSize
@@ -507,6 +517,8 @@ PanelWindow {
         }
 
         RowLayout {
+            id: timerRow
+            width: Math.min(implicitWidth, root.maxPill - 44)
             opacity: root.mode === "timer" ? 1 : 0
             visible: opacity > 0
             transform: Translate { y: root.mode === "timer" ? 0 : -6; Behavior on y { NumberAnimation { duration: Theme.durMed; easing.type: Easing.OutCubic } } }
@@ -531,6 +543,8 @@ PanelWindow {
             }
             Text {
                 id: timerText
+                Layout.fillWidth: true
+                elide: Text.ElideRight
                 text: (Timers.stopwatch ? "󱎫 " : "󰔛 ") + Timers.text + (Timers.label ? "  " + Timers.label : "") + (Timers.paused ? "  paused" : "")
                 color: Timers.paused ? Theme.overlay : Theme.text
                 font.family: Theme.fontMono
@@ -539,6 +553,8 @@ PanelWindow {
         }
 
         RowLayout {
+            id: sharingRow
+            width: Math.min(implicitWidth, root.maxPill - 44)
             opacity: root.mode === "sharing" ? 1 : 0
             visible: opacity > 0
             transform: Translate { y: root.mode === "sharing" ? 0 : -6; Behavior on y { NumberAnimation { duration: Theme.durMed; easing.type: Easing.OutCubic } } }
@@ -559,6 +575,8 @@ PanelWindow {
             }
             Text {
                 id: shareText
+                Layout.fillWidth: true
+                elide: Text.ElideRight
                 color: Theme.text
                 font.family: Theme.fontUi
                 font.pixelSize: Theme.fontSize
@@ -592,6 +610,8 @@ PanelWindow {
         }
 
         RowLayout {
+            id: progressRow
+            width: Math.min(implicitWidth, root.maxPill - 44)
             opacity: root.mode === "progress" ? 1 : 0
             visible: opacity > 0
             transform: Translate { y: root.mode === "progress" ? 0 : -6; Behavior on y { NumberAnimation { duration: Theme.durMed; easing.type: Easing.OutCubic } } }
@@ -606,7 +626,15 @@ PanelWindow {
                 tint: job && job.kind !== "shader" ? Theme.sapphire : Theme.accent
             }
             Text {
-                id: progText
+                Layout.fillWidth: true
+                readonly property var job: SteamLog.top || BrowserDownloads.top
+                text: job ? job.name : ""
+                elide: Text.ElideMiddle
+                color: Theme.text
+                font.family: Theme.fontUi
+                font.pixelSize: Theme.fontSize
+            }
+            Text {
                 color: Theme.text
                 font.family: Theme.fontUi
                 font.features: ({ "tnum": 1 })
@@ -616,10 +644,10 @@ PanelWindow {
                     if (!j)
                         return ""
                     if (j.kind === "browser")
-                        return j.name + "  " + j.size + (j.speed ? ", " + j.speed : "")
+                        return j.size + (j.speed ? ", " + j.speed : "")
                     const what = j.kind === "download" ? (j.speed || "downloading") : "shaders"
                     const left = SteamLog.left(j.left)
-                    return j.name + "  " + what + " " + j.pct + "%" + (left ? ", " + left : "")
+                    return what + " " + j.pct + "%" + (left ? ", " + left : "")
                 }
             }
         }

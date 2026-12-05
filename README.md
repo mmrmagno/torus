@@ -44,6 +44,8 @@ with it. I want a setup I own end to end.
 - `s` in SUPER+Space: the hosts from `~/.ssh/config`, Enter connects in kitty, the ones I use most come first.
 - A dev pill in the bar that only shows up when it has something: my dev servers (hover for port, folder and command, click opens, the square stops), running Docker or podman containers (logs, restart, stop, also `c` in SUPER+Space) and GitHub.
 - A controller pill with its battery, only while a controller is connected.
+- On the couch the PS button opens the game hub: the D-pad moves, Cross starts the game, Circle backs out. In a game the button is left alone.
+- The controller's light bar takes my accent color (after `sudo ./install.sh --system` once). The pill shows a bolt while it charges, the island tells me once when it is full, and clicking the pill turns the controller off. Left alone outside a game it turns itself off after 15 minutes (Feel has 30 minutes or never).
 - SUPER+Shift+G: my Steam games as covers, last played first, with playtime; type to filter, Enter plays.
 - Games get their own replay buffer: it starts with the game on its screen, SUPER+Alt+R files a clip under `~/Videos/Clips/<Game>` and the island says so. Each game in SUPER+Shift+G has a cog (or Ctrl+Enter) that opens its settings as plain switches: FPS overlay, power profile, held notifications, the replay buffer and its length, what clips record, and for CS2 which moments become auto clips. When the game closes, the island sums up the session: time, average FPS, 1 % low, GPU heat, clips.
 - The replay buffer stays with the game: alt-tabbing or leaving fullscreen keeps the session and the last minute of footage (only closing the game ends it), a buffer that dies mid-game starts again by itself, a plain buffer from SUPER+Alt+R never takes the game's place, and an auto clip with no buffer running leaves no label on my next save.
@@ -148,6 +150,9 @@ with it. I want a setup I own end to end.
 - If the GPU reset earlier in this boot, torus stops starting the replay buffer with a game until I reboot (recording then hung the GPU again and took the session down) and says so; `torus doctor` reports GPU resets and a running kernel whose modules are gone.
 - Nothing I delete in the shell is gone for good: screenshots, recordings and clips go to the trash, from the island after a screenshot and from SUPER+Shift+C.
 - Panels remember where I was: SUPER+Shift+G comes back on the same view, game, clip chip, sort and clip, SUPER+Shift+C on the same kind and capture (`[` and `]` switch kinds), SUPER+V on the same kind filter. After ten minutes closed they open fresh, and nothing runs while they are closed.
+- The donut wallpaper's gradient is dithered, so it no longer splits into flat stripes on my OLED.
+- Pictures over 5 MB reach SUPER+V too. cliphist drops those without a word, so torus keeps a JPEG of them in the history; the clipboard itself still holds the full picture.
+- A GIF I copy in the browser moves in the SUPER+V preview. The browser only hands over one still frame, so torus fetches the original from the link in the copy (https and public addresses only, never from a private window); if the site refuses, I get the still.
 - No helper takes a server address, a program to run or the password clear time from an environment variable, so nothing set in my session can send my OJP key, my addresses or my prompts somewhere else.
 - One flavor (Mocha, Macchiato, Frappe, Latte) and one accent color that every app follows: `torus flavor latte`, `torus accent blue`.
 

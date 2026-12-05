@@ -18,7 +18,9 @@ Singleton {
         "textScale": 1,
         "radius": 1,
         "glass": 1,
-        "windows": 1
+        "windows": 1,
+        "padOff": 900,
+        "padLight": true
     })
     readonly property var panels: ["dashboard", "network", "updates", "center", "theme", "capture", "session", "ocr", "processes"]
     readonly property var soundEvents: ["open", "lock", "notify", "device", "tick", "record", "delete", "error"]
@@ -34,6 +36,8 @@ Singleton {
     readonly property real radius: Math.max(0, Math.min(1.6, num("radius")))
     readonly property real glass: Math.max(0, Math.min(2, num("glass")))
     readonly property real windows: Math.max(0, Math.min(1.5, num("windows")))
+    readonly property int padOff: Math.max(0, Math.min(7200, num("padOff")))
+    readonly property bool padLight: s.padLight !== false
 
     Timer {
         id: seeLater

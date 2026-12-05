@@ -61,9 +61,9 @@ join_wifi() {
   pw=$(jq -r --argjson i "$1" '.[$i] | if .secure then .password else "" end' "$found")
   hidden=$(jq -r --argjson i "$1" '.[$i].hidden' "$found")
   local args=(device wifi connect "$ssid")
-  [[ -n $pw ]] && args+=(password "$pw")
+  [[ -n $pw ]] && args=(--ask "${args[@]}")
   [[ $hidden == true ]] && args+=(hidden yes)
-  if timeout 45 nmcli "${args[@]}" > /dev/null 2>&1; then echo "ok"; else echo "fail"; return 1; fi
+  if timeout 45 nmcli "${args[@]}" > /dev/null 2>&1 < <([[ -z $pw ]] || printf '%s\n' "$pw"); then echo "ok"; else echo "fail"; return 1; fi
 }
 
 case ${1:-} in

@@ -5,7 +5,7 @@ local start = {
 	"hypridle",
 	"hyprsunset",
 	"wl-paste --type text --watch cliphist store",
-	"wl-paste --type image --watch cliphist store",
+	"wl-paste --type image --watch torus-clipstore",
 	"wl-clip-persist --clipboard regular",
 	"nm-applet --indicator",
 	"udiskie --no-automount --smart-tray",

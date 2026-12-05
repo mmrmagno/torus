@@ -33,8 +33,8 @@ def sources():
     for mtime, path in find(SHOTS, ["-maxdepth", "1"], ["*.png", "*.jpg", "*.jpeg", "*.webp"]):
         thumbs.add(md5(path + b":" + mtime) + ".png")
     vids = find(VIDEOS, ["-maxdepth", "1"], ["*.mp4", "*.mkv", "*.webm"]) + find(os.path.join(VIDEOS, "Clips"), ["-mindepth", "1"], ["*.mp4", "*.mkv", "*.webm"])
-    for _, path in vids:
-        thumbs.add(md5(path) + ".jpg")
+    for mtime, path in vids:
+        thumbs.add(md5(path + b":" + mtime) + ".jpg")
         p = os.fsdecode(path)
         try:
             strips.add(md5((os.path.abspath(p) + str(os.path.getmtime(p))).encode())[:16])

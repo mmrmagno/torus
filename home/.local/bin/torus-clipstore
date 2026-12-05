@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+# cliphist silently drops anything over this
+max=5000000
+case ${CLIPBOARD_STATE:-} in sensitive | clear | nil) exec cliphist store ;; esac
+umask 077
+f=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/torus-clip.XXXXXX") || exit 1
+trap 'rm -f -- "$f" "$f.jpg" "$f.gif"' EXIT
+cat > "$f"
+pick=$f
+
+# a browser copies a GIF as one still frame; its HTML still names the original
+animated() {
+  local html src host ip a b
+  [[ $(file -b --mime-type "$f") == image/png ]] || return 1
+  wl-paste --list-types 2> /dev/null | grep -qx text/html || return 1
+  html=$(timeout 2 wl-paste --no-newline --type text/html 2> /dev/null | head -c 65536 | tr -d '\0')
+  (($(grep -oi '<img[[:space:]]' <<< "$html" | wc -l) == 1)) || return 1
+  src=$(grep -oP '<img[^>]*[[:space:]]src="\Khttps://[^"]+' <<< "$html") || return 1
+  src=${src//&amp;/\&}
+  [[ $src =~ ^https://([A-Za-z0-9.-]+)/[^[:space:]]*$ ]] || return 1
+  host=${BASH_REMATCH[1]}
+  [[ ${src%%\?*} =~ \.[Gg][Ii][Ff]$ ]] || return 1
+  ip=$(getent ahostsv4 "$host" | awk 'NR == 1 { print $1 }')
+  [[ -n $ip ]] && python3 -I -c 'import ipaddress, sys; sys.exit(0 if ipaddress.ip_address(sys.argv[1]).is_global else 1)' "$ip" || return 1
+  timeout 10 curl -sf --proto =https --max-redirs 0 --max-time 8 --max-filesize "$max" --resolve "$host:443:$ip" -o "$f.gif" -- "$src" || return 1
+  [[ $(head -c 6 "$f.gif") == GIF8[79]a ]] && (($(stat -c %s "$f.gif") <= max)) || return 1
+  (($(timeout 10 magick identify "gif:$f.gif" 2> /dev/null | wc -l) > 1)) || return 1
+  a=$(magick identify -format '%w %h' "png:$f" 2> /dev/null) && b=$(magick identify -format '%W %H' "gif:$f.gif[0]" 2> /dev/null) || return 1
+  python3 -I -c 'import sys; w, h, W, H = map(int, sys.argv[1:]); sys.exit(0 if abs(w / h - W / H) < 0.02 * W / H else 1)' $a $b
+}
+
+if animated; then
+  pick=$f.gif
+elif (($(stat -c %s "$f") > max)); then
+  case $(file -b --mime-type "$f") in
+    image/png) kind=png ;;
+    image/jpeg) kind=jpeg ;;
+    image/webp) kind=webp ;;
+    image/bmp | image/x-ms-bmp) kind=bmp ;;
+    image/tiff) kind=tiff ;;
+    *) kind="" ;;
+  esac
+  for q in 92 82 70; do
+    [[ -n $kind ]] || break
+    timeout 30 magick "$kind:$f[0]" -background white -flatten -quality "$q" "jpeg:$f.jpg" 2> /dev/null || break
+    (($(stat -c %s "$f.jpg") > max)) && continue
+    pick=$f.jpg
+    break
+  done
+fi
+cliphist store < "$pick"
